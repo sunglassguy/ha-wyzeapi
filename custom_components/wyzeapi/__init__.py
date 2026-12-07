@@ -20,7 +20,7 @@ from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers.check_config import HomeAssistantConfig
 
 from wyzeapy import Wyzeapy
-from wyzeapy.exceptions import AccessTokenError
+from wyzeapy.exceptions import AccessTokenError, LoginError
 from wyzeapy.wyze_auth_lib import Token
 
 from .const import (
@@ -128,7 +128,7 @@ async def async_setup_entry(hass: HomeAssistant, config_entry: ConfigEntry) -> b
             api_key,
             token,
         )
-    except AccessTokenError:
+    except (AccessTokenError, LoginError):
         _LOGGER.error(
             "Wyzeapi: Could not login. Please re-login through integration "
             "configuration"

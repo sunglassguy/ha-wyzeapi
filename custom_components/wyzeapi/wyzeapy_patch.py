@@ -25,8 +25,10 @@ from wyzeapy.const import (
 )
 from wyzeapy.utils import check_for_errors_standard
 from wyzeapy.wyze_auth_lib import WyzeAuthLib
+from wyzeapy.exceptions import AccessTokenError
 
 from .http import request_json_with_retries
+from .token_manager import TokenManager
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -175,6 +177,12 @@ def patch_wyzeapy_http(hass: HomeAssistant) -> None:
             headers={"X-API-Key": API_KEY},
         )
 
+        # wyzeapy 0.6 lacks upstream's refresh-token error callback.  Code
+        # 2002 means the refresh token itself was rejected, unlike a normal
+        # expired access token or a transient HTTP failure.
+        if str(response_json.get("code")) == "2002":
+            TokenManager.start_reauth()
+            raise AccessTokenError("Wyze rejected the refresh token; reauthentication required")
         check_for_errors_standard(self, response_json)
 
         token_data = response_json["data"]

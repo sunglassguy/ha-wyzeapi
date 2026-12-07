@@ -3,7 +3,8 @@ from inspect import iscoroutinefunction
 
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
-from homeassistant.exceptions import ConfigEntryAuthFailed
+from homeassistant.exceptions import ConfigEntryAuthFailed, HomeAssistantError
+from aiohttp import ClientResponseError
 from wyzeapy.exceptions import AccessTokenError, LoginError
 from wyzeapy.wyze_auth_lib import Token
 
@@ -19,6 +20,12 @@ class TokenManager:
     def __init__(self, hass: HomeAssistant, config_entry: ConfigEntry):
         TokenManager.hass = hass
         TokenManager.config_entry = config_entry
+
+    @staticmethod
+    def start_reauth() -> None:
+        """Request reauthentication for a definitively rejected credential."""
+        if TokenManager.hass is not None and TokenManager.config_entry is not None:
+            TokenManager.config_entry.async_start_reauth(TokenManager.hass)
 
     @staticmethod
     async def token_callback(token: Token = None):
@@ -40,11 +47,18 @@ def token_exception_handler(func):
     async def inner_function(*args, **kwargs):
         try:
             if iscoroutinefunction(func):
-                await func(*args, **kwargs)
+                return await func(*args, **kwargs)
             else:
-                func(*args, **kwargs)
+                return func(*args, **kwargs)
         except (AccessTokenError, LoginError) as err:
             _LOGGER.error("TokenManager detected a login issue please re-login.")
+            TokenManager.start_reauth()
             raise ConfigEntryAuthFailed("Unable to login, please re-login.") from err
+        except ClientResponseError as err:
+            if err.status != 429:
+                raise
+            raise HomeAssistantError(
+                "Wyze is rate limiting requests. Try again later."
+            ) from err
 
     return inner_function
